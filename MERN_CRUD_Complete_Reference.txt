@@ -1,0 +1,491 @@
+================================================================================
+        MERN CRUD APP — COMPLETE REFERENCE
+        Student Management System (React + Vite + Express + MongoDB)
+================================================================================
+
+
+================================================================================
+1. PROJECT FOLDER STRUCTURE
+================================================================================
+
+practice-crud/
+├── client/                        ← React (Vite) frontend
+│   ├── src/
+│   │   ├── pages/
+│   │   │   ├── Home.jsx
+│   │   │   ├── AddStudent.jsx
+│   │   │   ├── EditStudent.jsx
+│   │   │   └── SearchStudent.jsx
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── index.css
+│   ├── index.html
+│   └── vite.config.js
+└── server/                        ← Node.js + Express backend
+    ├── models/
+    │   └── Student.js
+    ├── routes/
+    │   └── studentRoutes.js
+    ├── .env
+    └── server.js
+
+
+================================================================================
+2. INSTALLATION COMMANDS
+================================================================================
+
+--- Backend (inside server/) ---
+
+    cd server
+    npm init -y
+    npm install express mongoose cors dotenv
+
+--- Frontend (inside client/) ---
+
+    npm create vite@latest client -- --template react
+    cd client
+    npm install
+    npm install axios react-router-dom
+
+⚠ WRONG:   npm install axios router-react-dom
+✅ CORRECT: npm install axios react-router-dom
+
+
+================================================================================
+3. HOW TO RUN
+================================================================================
+
+Terminal 1 — Start Backend:
+    cd server
+    node server.js
+
+Terminal 2 — Start Frontend:
+    cd client
+    npm run dev
+
+
+================================================================================
+4. BACKEND FILES
+================================================================================
+
+--------------------------------------------------------------------------------
+FILE: server/.env
+--------------------------------------------------------------------------------
+
+MONGO_URI=mongodb://localhost:27017/practicedb
+
+
+--------------------------------------------------------------------------------
+FILE: server/server.js
+--------------------------------------------------------------------------------
+
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+require("dotenv").config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("DB connected successfully"))
+  .catch((err) => console.log(err));
+
+app.use("/api/students", require("./routes/studentRoutes"));
+
+app.listen(PORT, () =>
+  console.log(`Server running on http://localhost:${PORT}`)
+);
+
+
+--------------------------------------------------------------------------------
+FILE: server/models/Student.js
+--------------------------------------------------------------------------------
+
+const mongoose = require("mongoose");
+
+const studentSchema = new mongoose.Schema({
+    studentid: { type: String, required: true },
+    name:      { type: String, required: true },
+});
+
+module.exports = mongoose.model("Student", studentSchema);
+
+
+--------------------------------------------------------------------------------
+FILE: server/routes/studentRoutes.js
+--------------------------------------------------------------------------------
+
+const express = require("express");
+const router = express.Router();
+const Student = require("../models/Student");
+
+// GET all students
+router.get("/", async (req, res) => {
+  const students = await Student.find();
+  res.json(students);
+});
+
+// GET single student by MongoDB _id  ← THIS ROUTE WAS MISSING (Bug 6)
+router.get("/:id", async (req, res) => {
+  const student = await Student.findById(req.params.id);
+  if (!student) return res.status(404).json({ message: "Not found" });
+  res.json(student);
+});
+
+// SEARCH by studentid field
+router.get("/search/:studentid", async (req, res) => {
+  const student = await Student.findOne({ studentid: req.params.studentid });
+  if (!student) return res.status(404).json({ message: "Not found" });
+  res.json(student);
+});
+
+// POST - add new student
+router.post("/", async (req, res) => {
+  const student = new Student(req.body);
+  const saved = await student.save();   // ← await was missing before (Bug 5)
+  res.json(saved);
+});
+
+// PUT - update student
+router.put("/:id", async (req, res) => {
+  const updated = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  res.json(updated);
+});
+
+// DELETE - remove student
+router.delete("/:id", async (req, res) => {
+  await Student.findByIdAndDelete(req.params.id);
+  res.json({ message: "Student Deleted" });
+});
+
+module.exports = router;
+
+
+================================================================================
+5. FRONTEND FILES
+================================================================================
+
+--------------------------------------------------------------------------------
+FILE: src/main.jsx  ← KEEP ONLY THIS ONE, DELETE THE DUPLICATE
+--------------------------------------------------------------------------------
+
+⚠ You had TWO main.jsx files. Delete the one with <app /> (lowercase). Keep only this.
+
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+
+--------------------------------------------------------------------------------
+FILE: src/App.jsx
+--------------------------------------------------------------------------------
+
+import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import Home from "./pages/Home";
+import AddStudent from "./pages/AddStudent";
+import EditStudent from "./pages/EditStudent";
+import SearchStudent from "./pages/SearchStudent";
+
+function App() {
+  return (
+    <BrowserRouter>
+      <nav>
+        <Link to="/">Home</Link>
+        <Link to="/add">Add Student</Link>
+        <Link to="/search">Search</Link>
+      </nav>
+      <hr />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/add" element={<AddStudent />} />
+        <Route path="/edit/:id" element={<EditStudent />} />
+        <Route path="/search" element={<SearchStudent />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;
+
+
+--------------------------------------------------------------------------------
+FILE: src/pages/Home.jsx
+--------------------------------------------------------------------------------
+
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+
+const API = "http://localhost:5000/api/students";
+
+function Home() {
+  const [students, setStudents] = useState([]);
+  const navigate = useNavigate();
+
+  const fetchStudents = async () => {
+    const res = await axios.get(API);
+    setStudents(res.data);
+  };
+
+  useEffect(() => {
+    fetchStudents();
+  }, []);
+
+  const deleteStudent = async (id) => {
+    await axios.delete(`${API}/${id}`);
+    fetchStudents();
+  };
+
+  return (
+    <div>
+      <h2>All Students</h2>
+      {students.length === 0 && <p>No students found.</p>}
+      {students.map((s) => (
+        <div key={s._id}>
+          <p>ID: {s.studentid} | Name: {s.name}</p>
+          <button onClick={() => navigate(`/edit/${s._id}`)}>Edit</button>
+          <button onClick={() => deleteStudent(s._id)}>Delete</button>
+          <hr />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default Home;
+
+
+--------------------------------------------------------------------------------
+FILE: src/pages/AddStudent.jsx
+--------------------------------------------------------------------------------
+
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+
+const API = "http://localhost:5000/api/students";
+
+function AddStudent() {
+  const [studentId, setStudentId] = useState("");
+  const [name, setName] = useState("");
+  const navigate = useNavigate();
+
+  const handleAdd = async () => {
+    if (!studentId || !name) return alert("Both fields required!");
+    await axios.post(API, { studentid: studentId, name });
+    alert("Student added!");
+    navigate("/");
+  };
+
+  return (
+    <div>
+      <h2>Add Student</h2>
+      <p>Student ID:</p>
+      <input
+        placeholder="e.g. roll"
+        value={studentId}
+        onChange={(e) => setStudentId(e.target.value)}
+      />
+      <p>Name:</p>
+      <input
+        placeholder="Name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <br /><br />
+      <button onClick={handleAdd}>Add Student</button>
+      <button onClick={() => navigate("/")}>Cancel</button>
+    </div>
+  );
+}
+
+export default AddStudent;
+
+
+--------------------------------------------------------------------------------
+FILE: src/pages/EditStudent.jsx
+--------------------------------------------------------------------------------
+
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
+
+const API = "http://localhost:5000/api/students";
+
+function EditStudent() {
+  const [studentId, setStudentId] = useState("");
+  const [name, setName] = useState("");
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    axios.get(`${API}/${id}`).then((res) => {
+      setStudentId(res.data.studentid);
+      setName(res.data.name);
+    });
+  }, [id]);
+
+  const handleUpdate = async () => {
+    if (!studentId || !name) return alert("Both fields required!");
+    await axios.put(`${API}/${id}`, { studentid: studentId, name });
+    alert("Student updated!");
+    navigate("/");
+  };
+
+  return (
+    <div>
+      <h2>Edit Student</h2>
+      <p>Student ID:</p>
+      <input value={studentId} onChange={(e) => setStudentId(e.target.value)} />
+      <p>Name:</p>
+      <input value={name} onChange={(e) => setName(e.target.value)} />
+      <br /><br />
+      <button onClick={handleUpdate}>Update</button>
+      <button onClick={() => navigate("/")}>Cancel</button>
+    </div>
+  );
+}
+
+export default EditStudent;
+
+
+--------------------------------------------------------------------------------
+FILE: src/pages/SearchStudent.jsx
+--------------------------------------------------------------------------------
+
+import { useState } from 'react';
+import axios from 'axios';
+
+const API = 'http://localhost:5000/api/students';
+
+function SearchStudent() {
+  const [studentId, setStudentId] = useState('');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  const handleSearch = async () => {
+    if (!studentId) return alert('Enter a Student ID!');
+    try {
+      const res = await axios.get(`${API}/search/${studentId}`);
+      setResult(res.data);
+      setError('');
+    } catch (err) {
+      setResult(null);
+      setError('No student found.');
+    }
+  };
+
+  return (
+    <div>
+      <h2>Search Student by ID</h2>
+      <input
+        placeholder="roll"
+        value={studentId}
+        onChange={e => setStudentId(e.target.value)}
+      />
+      <button onClick={handleSearch}>Search</button>
+      {error && <p>{error}</p>}
+      {result && (
+        <div>
+          <p>Student ID: {result.studentid}</p>
+          <p>Name: {result.name}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default SearchStudent;
+
+
+================================================================================
+6. ALL BUGS FIXED
+================================================================================
+
+Bug 1 — function app() lowercase (App.jsx)
+    React components MUST start with capital letter.
+    ❌ function app() {
+    ✅ function App() {
+
+Bug 2 — <link> instead of <Link> (App.jsx)
+    HTML <link> is for stylesheets. React Router needs capital <Link>.
+    ❌ <link to="/">Home</link>
+    ✅ <Link to="/">Home</Link>
+
+Bug 3 — Route missing :id param (App.jsx)
+    ❌ <Route path="/edit" element={<EditStudent />} />
+    ✅ <Route path="/edit/:id" element={<EditStudent />} />
+
+Bug 4 — studentId vs studentid mismatch (All files)
+    MongoDB schema uses 'studentid' (lowercase).
+    Frontend was sending 'studentId' (camelCase). Fixed everywhere.
+    ❌ axios.post(API, { studentId, name })
+    ✅ axios.post(API, { studentid: studentId, name })
+
+Bug 5 — Missing await on student.save() (studentRoutes.js)
+    ❌ const saved = student.save();
+    ✅ const saved = await student.save();
+
+Bug 6 — Missing GET /:id route (studentRoutes.js)
+    EditStudent calls GET /api/students/:id but that route didn't exist. Added it.
+
+Bug 7 — Search route field name mismatch (studentRoutes.js)
+    ❌ Student.findOne({ studentId: req.params.studentid })
+    ✅ Student.findOne({ studentid: req.params.studentid })
+
+Bug 8 — Duplicate main.jsx entry point
+    Two entry files — one rendering <app /> (lowercase = broken).
+    Delete the duplicate. Keep only the StrictMode one.
+
+Bug 9 — Wrong npm install command
+    ❌ npm install axios router-react-dom
+    ✅ npm install axios react-router-dom
+
+
+================================================================================
+7. IF YOU CHANGE studentid TO NUMBER TYPE
+================================================================================
+
+Currently studentid is String type in the schema.
+If you want to change it to Number, make ONLY these 3 changes:
+
+--- Change 1: server/models/Student.js ---
+
+    ❌ studentid: { type: String, required: true }
+    ✅ studentid: { type: Number, required: true }
+
+--- Change 2: src/pages/AddStudent.jsx ---
+
+    ❌ await axios.post(API, { studentid: studentId, name });
+    ✅ await axios.post(API, { studentid: Number(studentId), name });
+
+--- Change 3: src/pages/EditStudent.jsx ---
+
+    ❌ await axios.put(`${API}/${id}`, { studentid: studentId, name });
+    ✅ await axios.put(`${API}/${id}`, { studentid: Number(studentId), name });
+
+--- No changes needed in ---
+
+    Home.jsx        — just displays the value, works for both String and Number
+    SearchStudent.jsx — searches by URL param, MongoDB handles the match
+    App.jsx, server.js, .env — no data handling involved
+
+⚠ WHY Number()?
+  HTML inputs ALWAYS return strings (e.g. "roll").
+  Without Number(), Mongoose rejects it because schema expects a Number type.
+
+
+================================================================================
+                              END OF FILE
+================================================================================
